@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Vereinsportal – sags-mit-honig.de</title>
+  <link rel="shortcut icon" type="image/x-icon" href="/storage/bundbee.ico">
+  <!-- Die Kopfzeile der Hauptseite zeichnet das Portal selbst (SeitenKopf.kt): als HTML darüber
+       zeichnete Safari das Portal nicht. -->
+  <style>
+    html, body { margin: 0; height: 100%; background: #ffffff; }
+    /* Hinweis während des Ladens bzw. bei Fehlern (verschwindet, sobald das Portal startet) */
+    #smh-hinweis { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 12px; padding: 24px; text-align: center; font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif; color: #555; font-size: 15px; }
+    #smh-hinweis .lade { width: 36px; height: 36px; border: 4px solid #e5f0d6; border-top-color: #82ae46; border-radius: 50%;
+      animation: smh-dreh 0.9s linear infinite; }
+    @keyframes smh-dreh { to { transform: rotate(360deg); } }
+    #smh-fehler { display: none; max-width: 640px; text-align: left; background: #fff4f2; border: 1px solid #f0c4bc; color: #8a1f11;
+      border-radius: 8px; padding: 12px 16px; font-size: 13px; white-space: pre-wrap; word-break: break-word; }
+  </style>
+  <script>
+    // Fehler beim Laden sichtbar machen (z. B. in Safari ohne Entwicklerwerkzeuge)
+    (function () {
+      var gesammelt = [];
+      function zeige(text) {
+        gesammelt.push(text);
+        var box = document.getElementById('smh-fehler');
+        if (!box) return;
+        box.style.display = 'block';
+        box.textContent = 'Das Vereinsportal konnte nicht gestartet werden.\n\n' + gesammelt.join('\n') +
+          '\n\nBrowser: ' + navigator.userAgent;
+      }
+      window.smhZeigeFehler = zeige;
+      window.addEventListener('error', function (e) {
+        var ziel = e.target && e.target !== window ? (e.target.src || e.target.href || e.target.tagName) : null;
+        zeige(ziel ? 'Datei nicht geladen: ' + ziel : (e.message || 'Fehler') + (e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : ''));
+      }, true);
+      window.addEventListener('unhandledrejection', function (e) {
+        var g = e.reason; zeige('Fehler: ' + (g && (g.stack || g.message) || g));
+      });
+      document.addEventListener('DOMContentLoaded', function () {
+        if (gesammelt.length) zeige(gesammelt.pop());
+        if (typeof WebAssembly !== 'object') zeige('Dieser Browser unterstützt kein WebAssembly.');
+        // Nach 45 s noch nicht gestartet → Hinweis
+        setTimeout(function () {
+          if (document.getElementById('smh-hinweis') && !gesammelt.length)
+            zeige('Das Portal hat nach 45 Sekunden noch nicht gestartet (keine Fehlermeldung).');
+        }, 45000);
+      });
+    })();
+  </script>
+  <!-- Signal-Engine (libsignal als WebAssembly, web-signal/) – steht danach als window.SmhSignal bereit -->
+  <script type="module">
+    import init, * as signal from './signal/smh_signal.js';
+    await init();
+    window.SmhSignal = signal;
+  </script>
+  <script type="application/javascript" src="smhweb.js"></script>
+</head>
+<body>
+  <div id="smh-hinweis">
+    <div class="lade"></div>
+    <div>Vereinsportal wird geladen …</div>
+    <div id="smh-fehler"></div>
+  </div>
+</body>
+</html>

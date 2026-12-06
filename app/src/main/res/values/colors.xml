@@ -1,0 +1,10 @@
+<resources>
+    <color name="amber_primary">#C8920A</color>
+    <color name="amber_dark">#A57208</color>
+    <color name="amber_light">#F5E6C0</color>
+    <color name="background">#FFFDF7</color>
+    <color name="background_dark">#111008</color>
+    <color name="surface_dark">#1C1B1F</color>
+    <color name="on_primary_white">#FFFFFF</color>
+    <color name="error">#B3261E</color>
+</resources>

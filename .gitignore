@@ -1,0 +1,44 @@
+# Build-Ergebnisse und Caches
+build/
+.gradle/
+.kotlin/
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+
+# Rechnerspezifisch (SDK-Pfad etc.)
+local.properties
+
+# Android Studio
+.idea/
+*.iml
+
+# Signatur-Schlüssel und Passwörter - niemals versionieren
+*.jks
+*.keystore
+*.p12
+*.pem
+keystore.properties
+.env*
+
+# Speicherabbilder / Logs
+*.hprof
+*.log
+
+# Betriebssystem
+.DS_Store
+Thumbs.db
+
+# Xcode (iosApp)
+xcuserdata/
+*.xcuserstate
+DerivedData/
+
+# CocoaPods (wird mit "pod install" in iosApp/ erzeugt)
+iosApp/Pods/
+
+# Web-Signal-Engine (Rust): Build-Ausgaben
+web-signal/target/
+web-signal/pkg/

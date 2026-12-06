@@ -1,0 +1,12 @@
+# Einheitlich Unix-Zeilenenden (LF) - wichtig für die spätere Arbeit auf dem Mac (iOS)
+* text=auto eol=lf
+
+# Windows-Skripte brauchen CRLF
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binärdateien nie verändern
+*.jar binary
+*.png binary
+*.jpg binary
+*.webp binary

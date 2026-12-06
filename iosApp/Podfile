@@ -1,0 +1,35 @@
+# Abhängigkeiten der iOS-App (öffnen über iosApp.xcworkspace, nicht über das .xcodeproj)
+platform :ios, '16.0'
+
+# libsignal für den verschlüsselten Chat – gleiche Version wie libsignal-android (0.82.0).
+# Das vorgebaute Binary kommt von build-artifacts.signal.org; die Prüfsumme ist der
+# SHA-256 von libsignal-client-ios-build-v0.82.0.tar.gz (selbst ermittelt am 26.10.2026,
+# Signal-iOS hat 0.82.0 übersprungen und veröffentlicht daher keine).
+ENV['LIBSIGNAL_FFI_PREBUILD_CHECKSUM'] = 'ca0ee84db9e605681e1cfef83a6907aaf1f9403386754f50e0ec2ed48142680c'
+
+target 'iosApp' do
+  use_frameworks!
+  pod 'LibSignalClient', git: 'https://github.com/signalapp/libsignal.git', tag: 'v0.82.0'
+end
+
+post_install do |installer|
+  installer.pods_project.targets.each do |t|
+    t.build_configurations.each do |c|
+      c.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '16.0'
+      # Die Skriptphasen von LibSignalClient laden und entpacken das Binary
+      c.build_settings['ENABLE_USER_SCRIPT_SANDBOXING'] = 'NO'
+    end
+  end
+end
+
+# Die App importiert LibSignalClient, dessen Swift-Modul das C-Modul SignalFfi braucht
+post_integrate do |installer|
+  installer.aggregate_targets.each do |at|
+    at.user_build_configurations.each_key do |name|
+      path = at.xcconfig_path(name)
+      cfg = File.read(path)
+      next if cfg.include?('SignalFfi')
+      File.write(path, cfg + "SWIFT_INCLUDE_PATHS = $(inherited) \"${PODS_ROOT}/LibSignalClient/swift/Sources/SignalFfi\"\n")
+    end
+  end
+end

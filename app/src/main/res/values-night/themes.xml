@@ -1,0 +1,8 @@
+<resources>
+    <style name="Theme.SagsMitHonig" parent="Theme.AppCompat.NoActionBar">
+        <item name="colorPrimary">#E8AA2A</item>
+        <item name="colorPrimaryDark">#C8920A</item>
+        <item name="colorAccent">#E8AA2A</item>
+        <item name="android:windowBackground">#111008</item>
+    </style>
+</resources>

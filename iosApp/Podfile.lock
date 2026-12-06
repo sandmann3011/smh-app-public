@@ -1,0 +1,22 @@
+PODS:
+  - LibSignalClient (0.82.0)
+
+DEPENDENCIES:
+  - LibSignalClient (from `https://github.com/signalapp/libsignal.git`, tag `v0.82.0`)
+
+EXTERNAL SOURCES:
+  LibSignalClient:
+    :git: https://github.com/signalapp/libsignal.git
+    :tag: v0.82.0
+
+CHECKOUT OPTIONS:
+  LibSignalClient:
+    :git: https://github.com/signalapp/libsignal.git
+    :tag: v0.82.0
+
+SPEC CHECKSUMS:
+  LibSignalClient: 2f017ce7effe2ebdf39be08a0c34263f1af9be28
+
+PODFILE CHECKSUM: 8fb64104f615aef59f89aa095572376382102be0
+
+COCOAPODS: 1.17.0
