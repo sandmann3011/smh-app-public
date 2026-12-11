@@ -376,6 +376,8 @@ fun SmhApp(auth: DeviceAuth = NoDeviceAuth) {
                 }
             }
         }
+        // Gutschein aus dem QR-Code der Geschenkkarte (Universal Link) einlösen
+        if (!starting) de.sags_mit_honig.app.ui.screens.GutscheinLinkHost(angemeldet = role != UserRole.GUEST)
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 96.dp))
         }
         }

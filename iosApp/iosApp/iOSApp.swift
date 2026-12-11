@@ -16,6 +16,10 @@ struct iOSApp: App {
             ContentView()
                 // smhapp://… aus E-Mails und von der Aktivierungsseite
                 .onOpenURL { url in IosPushKt.onDeepLink(url: url.absoluteString) }
+                // Universal Links (https://www.sags-mit-honig.de/gutschein/einloesen/…)
+                .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
+                    if let url = activity.webpageURL { IosPushKt.onDeepLink(url: url.absoluteString) }
+                }
         }
     }
 }

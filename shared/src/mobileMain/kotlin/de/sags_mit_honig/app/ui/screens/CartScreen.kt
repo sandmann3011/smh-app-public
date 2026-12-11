@@ -84,11 +84,16 @@ fun CartScreen(onBack: () -> Unit, onLogout: () -> Unit = {}, forCustomer: Boole
     var errorMsg        by remember { mutableStateOf<String?>(null) }
     var isLoading       by remember { mutableStateOf(true) }
     var actionBusy      by remember { mutableStateOf(false) }
+    // Abholung bei einem Händler mit Gutschein im Warenkorb: erst nach Bestätigung (kein E-Mail-Versand, Druck vor Ort)
+    var abholungGutschein by remember { mutableStateOf<CartItem?>(null) }
     var reloadTrigger   by remember { mutableStateOf(0) }
     var selectedPayment by remember { mutableStateOf("") }
 
     var voucherCode     by remember { mutableStateOf("") }
     var voucherBusy     by remember { mutableStateOf(false) }
+    // Kundenmodus: abgelaufener Gutschein wartet auf ausdrückliche Bestätigung des Admins
+    var abgelaufenFrage by remember { mutableStateOf<Pair<String, CartRepository.VoucherApplyResult>?>(null) }
+    var abgelaufenOk    by remember { mutableStateOf(false) }
     var ownVouchers     by remember { mutableStateOf<List<OwnVoucher>>(emptyList()) }
 
     var checkoutOverview       by remember { mutableStateOf<de.sags_mit_honig.app.utils.CheckoutOverview?>(null) }
@@ -191,6 +196,65 @@ fun CartScreen(onBack: () -> Unit, onLogout: () -> Unit = {}, forCustomer: Boole
         }
     }
 
+    fun gutscheinEinloesen(code: String, bestaetigt: Boolean = false, onOk: () -> Unit = {}) {
+        scope.launch {
+            voucherBusy = true
+            errorMsg = null
+            val r = CartRepository.applyVoucher(code, forCustomer, bestaetigt)
+            voucherBusy = false
+            when {
+                r.ok -> { onOk(); reloadTrigger++ }
+                r.abgelaufenBis != null && forCustomer && !bestaetigt -> { abgelaufenOk = false; abgelaufenFrage = code to r }
+                else -> errorMsg = r.error ?: "Gutschein konnte nicht eingelöst werden"
+            }
+        }
+    }
+
+    abgelaufenFrage?.let { (code, r) ->
+        abholungGutschein?.let { item ->
+            AlertDialog(
+                onDismissRequest = { abholungGutschein = null },
+                title = { Text("Gutschein bei Abholung") },
+                text = {
+                    Text("Bei Abholung wird der Gutschein nicht per E-Mail versendet. Er wird ausgedruckt und bei der Abholung übergeben. " +
+                        "Die Zustellart gilt für alle Produkte dieses Imkers.")
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        abholungGutschein = null
+                        selectedPayment = ""
+                        doAction { CartRepository.changeDeliveryOption(item.slug, item.size, "Abholung", forCustomer, bestaetigt = true) }
+                    }) { Text("Abholung bestätigen") }
+                },
+                dismissButton = { TextButton(onClick = { abholungGutschein = null }) { Text("Abbrechen") } },
+            )
+        }
+        AlertDialog(
+            onDismissRequest = { abgelaufenFrage = null },
+            title = { Text("Gutschein abgelaufen") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Der Gutschein $code war nur bis ${r.abgelaufenBis} gültig" +
+                        (if (r.guthaben > 0) " (Guthaben ${formatCents(r.guthaben)})." else "."))
+                    Text("Kunden können ihn nicht mehr einlösen. Als Admin kannst du ihn hier ausnahmsweise trotzdem anrechnen; das wird protokolliert.",
+                        style = MaterialTheme.typography.bodySmall)
+                    Row(Modifier.fillMaxWidth().clickable { abgelaufenOk = !abgelaufenOk },
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(abgelaufenOk, { abgelaufenOk = it })
+                        Text("Ich bestätige die Anrechnung trotz Ablauf.", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(enabled = abgelaufenOk, onClick = {
+                    abgelaufenFrage = null
+                    gutscheinEinloesen(code, bestaetigt = true) { voucherCode = "" }
+                }) { Text("Trotzdem anrechnen") }
+            },
+            dismissButton = { TextButton(onClick = { abgelaufenFrage = null }) { Text("Abbrechen") } },
+        )
+    }
+
     if (abholungWarnings.isNotEmpty()) {
         AlertDialog(
             onDismissRequest = { abholungWarnings = emptyList(); pendingCheckout = null },
@@ -253,7 +317,7 @@ fun CartScreen(onBack: () -> Unit, onLogout: () -> Unit = {}, forCustomer: Boole
 
                 result != null -> {
                     val data = result!!.data
-                    val needsDelivery  = data.items.any { it.deliveryOption == "Versand" || it.deliveryOption == "Umkreislieferung" }
+                    val needsDelivery  = data.items.any { it.slug != "gutschein" && (it.deliveryOption == "Versand" || it.deliveryOption == "Umkreislieferung") }   // Gutschein: per E-Mail
                     val addressMissing = needsDelivery && data.deliveryCity.isBlank()
                     if (data.items.isEmpty()) {
                         Text("Dein Warenkorb ist leer.",
@@ -302,8 +366,12 @@ fun CartScreen(onBack: () -> Unit, onLogout: () -> Unit = {}, forCustomer: Boole
                                     onReduce   = { doAction { CartRepository.quantityReduce(item.slug, item.size, item.path, forCustomer) } },
                                     onSetQuantity = { n -> doAction { CartRepository.setQuantity(item.slug, item.size, item.path, n, forCustomer) } },
                                     onDelivery = { option ->
-                                        selectedPayment = ""
-                                        doAction { CartRepository.changeDeliveryOption(item.slug, item.size, option, forCustomer) }
+                                        if (option == "Abholung" && data.items.any { it.slug == "gutschein" && it.dealerName == item.dealerName }) {
+                                            abholungGutschein = item
+                                        } else {
+                                            selectedPayment = ""
+                                            doAction { CartRepository.changeDeliveryOption(item.slug, item.size, option, forCustomer) }
+                                        }
                                     },
                                 )
                             }
@@ -319,28 +387,10 @@ fun CartScreen(onBack: () -> Unit, onLogout: () -> Unit = {}, forCustomer: Boole
                                     onApply        = {
                                         val code = voucherCode.trim()
                                         if (code.isBlank()) return@VoucherInputCard
-                                        scope.launch {
-                                            voucherBusy = true
-                                            errorMsg = null
-                                            val (ok, err) = CartRepository.applyVoucher(code)
-                                            voucherBusy = false
-                                            if (ok) {
-                                                voucherCode = ""
-                                                reloadTrigger++
-                                            } else {
-                                                errorMsg = err ?: "Gutschein konnte nicht eingelöst werden"
-                                            }
-                                        }
+                                        gutscheinEinloesen(code) { voucherCode = "" }
                                     },
                                     onApplyOwn     = { code ->
-                                        scope.launch {
-                                            voucherBusy = true
-                                            errorMsg = null
-                                            val (ok, err) = CartRepository.applyVoucher(code)
-                                            voucherBusy = false
-                                            if (ok) reloadTrigger++
-                                            else errorMsg = err ?: "Gutschein konnte nicht eingelöst werden"
-                                        }
+                                        gutscheinEinloesen(code)
                                     },
                                 )
                             }

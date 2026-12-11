@@ -25,6 +25,10 @@ data class AdminOrder(
     val orderDate: String,
     val status: String,
     val customer: AdminOrderCustomer?,
+    /** Zahlung und Lieferung getrennt (Server leitet aus den Positionen ab). */
+    val bezahlt: Boolean = status.lowercase() in setOf("payed", "delivered"),
+    val geliefert: Boolean = status.lowercase() == "delivered",
+    val storniert: Boolean = status.lowercase() == "canceled",
 )
 
 // ── Detail models ────────────────────────────────────────────────────────────
@@ -89,6 +93,9 @@ object AdminOrdersRepository {
                     id        = o.optInt("id"),
                     orderDate = o.optString("orderDate"),
                     status    = o.optString("status"),
+                    bezahlt   = o.optBoolean("bezahlt", o.optString("status") in setOf("payed", "delivered")),
+                    geliefert = o.optBoolean("geliefert", o.optString("status") == "delivered"),
+                    storniert = o.optBoolean("storniert", o.optString("status") == "canceled"),
                     customer  = c?.let {
                         AdminOrderCustomer(
                             id             = it.optInt("id"),

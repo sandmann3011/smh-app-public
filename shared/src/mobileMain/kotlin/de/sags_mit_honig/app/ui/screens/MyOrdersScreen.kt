@@ -40,17 +40,18 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private fun statusLabel(status: String) = when (status.lowercase()) {
-    "canceled"  -> "Storniert"
-    "delivered" -> "Geliefert"
-    "open"      -> "Offen"
-    else        -> status
-}
+private fun aktivePositionen(order: MyOrder) =
+    order.products.filter { it.productstatus.lowercase() != "canceled" }
+private fun orderStorniert(order: MyOrder) = order.status.lowercase() == "canceled" || aktivePositionen(order).isEmpty()
+private fun orderBezahlt(order: MyOrder)   = aktivePositionen(order).let { it.isNotEmpty() && it.all { p -> p.bezahlt } }
+private fun orderGeliefert(order: MyOrder) = aktivePositionen(order).let { it.isNotEmpty() && it.all { p -> p.geliefert } }
 
-private fun statusColor(status: String, colors: ColorScheme) = when (status.lowercase()) {
-    "canceled"  -> colors.errorContainer to colors.onErrorContainer
-    "delivered" -> colors.tertiaryContainer to colors.onTertiaryContainer
-    else        -> colors.secondaryContainer to colors.onSecondaryContainer
+private fun statusColor(order: MyOrder, colors: ColorScheme) = when {
+    orderStorniert(order)                       -> colors.errorContainer to colors.onErrorContainer
+    orderBezahlt(order) && orderGeliefert(order) -> colors.tertiaryContainer to colors.onTertiaryContainer
+    orderGeliefert(order)                       -> colors.errorContainer to colors.onErrorContainer
+    orderBezahlt(order)                         -> colors.primaryContainer to colors.onPrimaryContainer
+    else                                        -> colors.secondaryContainer to colors.onSecondaryContainer
 }
 
 private fun formatCents(cents: Int): String {
@@ -59,15 +60,6 @@ private fun formatCents(cents: Int): String {
     return "$euro,${cent.toString().padStart(2, '0')} €"
 }
 
-private val myOrdersStatusOptions = listOf(
-    "new"       to "Neu",
-    "open"      to "Offen",
-    "payed"     to "Bezahlt",
-    "sent"      to "Versendet",
-    "delivered" to "Geliefert",
-    "canceled"  to "Storniert",
-)
-private val myOrdersStatusDefault = myOrdersStatusOptions.map { it.first }.toSet()
 
 @Composable
 fun MyOrdersScreen(onBack: () -> Unit, onLogout: () -> Unit = {}, onLoginRequired: (() -> Unit)? = null) {
@@ -78,7 +70,7 @@ fun MyOrdersScreen(onBack: () -> Unit, onLogout: () -> Unit = {}, onLoginRequire
     var reorderBusy      by remember { mutableStateOf(false) }
     var reorderError     by remember { mutableStateOf<String?>(null) }
     var showLoginDialog  by remember { mutableStateOf(false) }
-    var selectedStatuses by remember { mutableStateOf(myOrdersStatusDefault) }
+    var selectedStatuses by remember { mutableStateOf(zahlungLieferungStandard) }
 
     if (invoiceUrl != null) {
         LocalPlatformScreens.current.PdfDocument(
@@ -124,7 +116,7 @@ fun MyOrdersScreen(onBack: () -> Unit, onLogout: () -> Unit = {}, onLoginRequire
                 onNavigateBack  = onBack,
                 actions = {
                     OrderStatusFilterMenu(
-                        options  = myOrdersStatusOptions,
+                        options  = zahlungLieferungOptionen,
                         selected = selectedStatuses,
                         onToggle = { v ->
                             selectedStatuses = if (v in selectedStatuses)
@@ -170,7 +162,7 @@ fun MyOrdersScreen(onBack: () -> Unit, onLogout: () -> Unit = {}, onLoginRequire
                 }
 
                 result != null -> {
-                    val orders = result!!.orders.filter { it.status.lowercase() in selectedStatuses }
+                    val orders = result!!.orders.filter { zahlungLieferungPasst(orderBezahlt(it), orderGeliefert(it), orderStorniert(it), selectedStatuses) }
                     val konto  = result!!.konto
                     if (orders.isEmpty()) {
                         Text(
@@ -277,7 +269,7 @@ private fun OrderCard(
     val navigateTo  = rememberMapsNavigator()
     var expanded    by remember { mutableStateOf(false) }
     var showReorderPicker by remember { mutableStateOf(false) }
-    val (badgeBg, badgeFg) = statusColor(order.status, colors)
+    val (badgeBg, badgeFg) = statusColor(order, colors)
 
     Card(modifier = Modifier.fillMaxWidth()) {
         Column {
@@ -305,7 +297,7 @@ private fun OrderCard(
                     color = badgeBg,
                 ) {
                     Text(
-                        text     = statusLabel(order.status),
+                        text     = zahlungLieferungText(orderBezahlt(order), orderGeliefert(order), orderStorniert(order)),
                         color    = badgeFg,
                         style    = MaterialTheme.typography.labelSmall,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -390,7 +382,7 @@ private fun OrderCard(
 
             // ── Lieferinfo / Vorschlag ───────────────────────────────────────
             val showProposal = order.liefervorschlagFormatted.isNotBlank() &&
-                order.status.lowercase() !in listOf("delivered", "canceled")
+                !orderGeliefert(order) && !orderStorniert(order)
             if (showProposal) {
                 HorizontalDivider()
                 DeliveryProposalSection(order = order, onReload = onReload)

@@ -21,27 +21,6 @@ import de.sags_mit_honig.app.utils.AdminOrdersResult
 import de.sags_mit_honig.app.utils.CustomerLoader
 import kotlinx.coroutines.launch
 
-private fun statusLabel(s: String) = when (s.lowercase()) {
-    "canceled"  -> "Storniert"
-    "delivered" -> "Geliefert"
-    "open"      -> "Offen"
-    "payed"     -> "Bezahlt"
-    "sent"      -> "Versendet"
-    "new"       -> "Neu"
-    else        -> s
-}
-
-@Composable
-private fun statusColors(s: String): Pair<androidx.compose.ui.graphics.Color, androidx.compose.ui.graphics.Color> {
-    val cs = MaterialTheme.colorScheme
-    return when (s.lowercase()) {
-        "canceled"  -> cs.errorContainer to cs.onErrorContainer
-        "delivered" -> cs.tertiaryContainer to cs.onTertiaryContainer
-        "payed", "sent" -> cs.primaryContainer to cs.onPrimaryContainer
-        else        -> cs.secondaryContainer to cs.onSecondaryContainer
-    }
-}
-
 private fun formatDate(iso: String): String = deDate(iso, withTime = false)
 
 private fun initials(first: String, last: String): String {
@@ -50,15 +29,6 @@ private fun initials(first: String, last: String): String {
     return "$f$l"
 }
 
-private val adminStatusOptions = listOf(
-    "new"       to "Neu",
-    "open"      to "Offen",
-    "payed"     to "Bezahlt",
-    "sent"      to "Versendet",
-    "delivered" to "Geliefert",
-    "canceled"  to "Storniert",
-)
-private val adminStatusDefault = adminStatusOptions.map { it.first }.toSet() - "canceled"
 
 @Composable
 fun AdminOrdersScreen(onBack: () -> Unit, onLogout: () -> Unit = {}, onNavigateToCustomer: () -> Unit = {}) {
@@ -66,7 +36,7 @@ fun AdminOrdersScreen(onBack: () -> Unit, onLogout: () -> Unit = {}, onNavigateT
     var errorMsg  by remember { mutableStateOf<String?>(null) }
     var isLoading by remember { mutableStateOf(true) }
     var query     by remember { mutableStateOf("") }
-    var selectedStatuses by remember { mutableStateOf(adminStatusDefault) }
+    var selectedStatuses by remember { mutableStateOf(zahlungLieferungStandard) }
 
     var selectedOrderId by remember { mutableStateOf<Int?>(null) }
     var customerLoading by remember { mutableStateOf(false) }
@@ -91,12 +61,12 @@ fun AdminOrdersScreen(onBack: () -> Unit, onLogout: () -> Unit = {}, onNavigateT
 
     val filtered = remember(result, query, selectedStatuses) {
         result?.orders?.filter { o ->
-            if (o.status.lowercase() !in selectedStatuses) return@filter false
+            if (!zahlungLieferungPasst(o.bezahlt, o.geliefert, o.storniert, selectedStatuses)) return@filter false
             if (query.isBlank()) return@filter true
             val q = query.trim().lowercase()
             o.id.toString().contains(q) ||
             o.status.lowercase().contains(q) ||
-            statusLabel(o.status).lowercase().contains(q) ||
+            zahlungLieferungText(o.bezahlt, o.geliefert, o.storniert).lowercase().contains(q) ||
             (o.customer?.firstname?.lowercase()?.contains(q) == true) ||
             (o.customer?.lastname?.lowercase()?.contains(q) == true) ||
             (o.customer?.customerNumber?.lowercase()?.contains(q) == true) ||
@@ -112,7 +82,7 @@ fun AdminOrdersScreen(onBack: () -> Unit, onLogout: () -> Unit = {}, onNavigateT
                 onNavigateBack  = onBack,
                 actions = {
                     OrderStatusFilterMenu(
-                        options  = adminStatusOptions,
+                        options  = zahlungLieferungOptionen,
                         selected = selectedStatuses,
                         onToggle = { v ->
                             selectedStatuses = if (v in selectedStatuses)
@@ -193,7 +163,15 @@ private fun AdminOrderCard(
     customerLoading: Boolean,
     onCustomer: (Int) -> Unit,
 ) {
-    val (badgeBg, badgeFg) = statusColors(order.status)
+    val badgeText = zahlungLieferungText(order.bezahlt, order.geliefert, order.storniert)
+    val cs = MaterialTheme.colorScheme
+    val (badgeBg, badgeFg) = when {
+        order.storniert                     -> cs.errorContainer to cs.onErrorContainer
+        order.bezahlt && order.geliefert    -> cs.tertiaryContainer to cs.onTertiaryContainer
+        order.geliefert                     -> cs.errorContainer to cs.onErrorContainer
+        order.bezahlt                       -> cs.primaryContainer to cs.onPrimaryContainer
+        else                                -> cs.secondaryContainer to cs.onSecondaryContainer
+    }
     val cust = order.customer
 
     Card(modifier = Modifier.fillMaxWidth()) {
@@ -218,7 +196,7 @@ private fun AdminOrderCard(
                 }
                 Surface(shape = MaterialTheme.shapes.small, color = badgeBg) {
                     Text(
-                        text     = statusLabel(order.status),
+                        text     = badgeText,
                         color    = badgeFg,
                         style    = MaterialTheme.typography.labelSmall,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),

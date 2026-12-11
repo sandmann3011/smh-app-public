@@ -86,6 +86,8 @@ private suspend fun addToCart(
     hgAb: Int = 60,
     rechte: Boolean = false,
     herkunft: String? = null,      // Wunschmotiv (Standard-Vorlage): Herkunftsländer
+    gutscheinFuer: String = "",    // Gutschein: Name des Beschenkten (optional, für die Geschenkkarte)
+    gutscheinGruss: String = "",   // Gutschein: persönlicher Gruß (optional)
 ): AddToCartResult = withContext(Dispatchers.IO) {
     try {
         val cartUrl = when {
@@ -100,7 +102,10 @@ private suspend fun addToCart(
         }
         // Wunschmotiv: gewählte Honigart (Aufpreis berechnet der Server)
         // Eigener Hintergrund mit Abschwächung; Bildrechte bestätigt (rechte=1)
-        val parameter = if (wunschmotivPath == null) emptyList() else listOfNotNull(
+        val parameter = if (wunschmotivPath == null) listOfNotNull(
+            gutscheinFuer.trim().takeIf { it.isNotEmpty() }?.let { "fuer=" + it.encodeURLParameter() },
+            gutscheinGruss.trim().takeIf { it.isNotEmpty() }?.let { "gruss=" + it.encodeURLParameter() },
+        ) else listOfNotNull(
             honigId?.let { "honig=$it" }, hintergrund?.let { "hg=$it" }, hintergrund?.let { "hgab=$hgAb" }, if (rechte) "rechte=1" else null,
             herkunft?.takeIf { it.isNotBlank() }?.let { "herkunft=" + it.encodeURLParameter() })
         val response = SmhApi.get(if (parameter.isEmpty()) cartUrl else cartUrl + "?" + parameter.joinToString("&"))
@@ -169,14 +174,8 @@ fun ProductDetailScreen(
     var uploadError     by remember { mutableStateOf<String?>(null) }
     // Etikett der gewählten Glasgröße: das Bild wird genau auf das Bildfenster zugeschnitten
     val etikett = result?.product?.etiketten?.get(selectedSize) ?: de.sags_mit_honig.app.ui.components.Etikett.standard(selectedSize)
-    // Herkunftsländer (nur Standard-Vorlage): Vorschau mit passender Kopfzeile, verzögert nach dem Tippen
-    var herkunft        by remember { mutableStateOf("Deutschland") }
-    var herkunftVorschau by remember { mutableStateOf("Deutschland") }
-    LaunchedEffect(herkunft) { kotlinx.coroutines.delay(600); herkunftVorschau = herkunft.trim().ifBlank { "Deutschland" } }
-    val etikettAnzeige = if (!etikett.vorlageStandard || herkunftVorschau.equals("Deutschland", ignoreCase = true)) etikett else {
-        fun mit(u: String?) = u?.let { it + (if ('?' in it) "&" else "?") + "herkunft=" + herkunftVorschau.encodeURLParameter() }
-        etikett.copy(vorlageUrl = mit(etikett.vorlageUrl), ebenenUrl = mit(etikett.ebenenUrl))
-    }
+    // Wunschmotiv: Herkunft fest „Deutschland“ (Standard-Vorlage ohne Länderzusatz)
+    val etikettAnzeige = etikett
     val bearbeitung = remember(etikett) {
         de.sags_mit_honig.app.ui.components.BildBearbeitung(listOf(de.sags_mit_honig.app.ui.components.Bildformat("Etikett", etikett.fensterVerhaeltnis)))
     }
@@ -189,6 +188,9 @@ fun ProductDetailScreen(
     val imagePicker = rememberImagePicker { picked = it }
     // Eigener Hintergrund (optional, nur mit Standard-Vorlage): aufs Etikettformat zugeschnitten, Abschwächung per Regler
     var rechteWm      by remember { mutableStateOf(false) }
+    val isGutschein = slug == "gutschein"
+    var gsFuer        by remember { mutableStateOf("") }
+    var gsGruss       by remember { mutableStateOf("") }
     var hgPicked      by remember { mutableStateOf<PickedImage?>(null) }
     var hgPath        by remember { mutableStateOf<String?>(null) }
     var hgBitmap      by remember { mutableStateOf<ImageBitmap?>(null) }
@@ -637,14 +639,6 @@ fun ProductDetailScreen(
                                     }
                                     if (p.preisHinweis.isNotBlank()) Text(p.preisHinweis, style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
-                                    if (isWunschmotiv && etikett.vorlageStandard) {
-                                        OutlinedTextField(
-                                            value = herkunft, onValueChange = { herkunft = it.take(200) },
-                                            label = { Text("Herkunftsländer") }, singleLine = true,
-                                            supportingText = { Text("Mehrere mit Komma trennen. Nur Deutschland: „Honig aus Deutschland“, sonst „Honig aus der Region“ und die Länder klein unten links.") },
-                                            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-                                        )
-                                    }
                                     if (p.honigarten.isNotEmpty()) {
                                         Text("Honigart", style = MaterialTheme.typography.titleSmall,
                                             color = MaterialTheme.colorScheme.primary,
@@ -661,6 +655,33 @@ fun ProductDetailScreen(
                                             }
                                         }
                                     }
+                                }
+                            }
+                        }
+
+                        // ── Gutschein: Widmung für die Geschenkkarte (optional) ──
+                        if (isGutschein) {
+                            Card(modifier = Modifier.fillMaxWidth()) {
+                                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("Persönliche Widmung (optional)", style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.primary)
+                                    HorizontalDivider()
+                                    OutlinedTextField(
+                                        value = gsFuer,
+                                        onValueChange = { gsFuer = it.replace("\n", " ").take(60) },
+                                        label = { Text("Für (Name des Beschenkten)") },
+                                        singleLine = true,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                    OutlinedTextField(
+                                        value = gsGruss,
+                                        onValueChange = { gsGruss = it.replace("\n", " ").take(180) },
+                                        label = { Text("Persönlicher Gruß") },
+                                        supportingText = { Text("${gsGruss.length}/180 · erscheint auf der Geschenkkarte") },
+                                        minLines = 2,
+                                        maxLines = 4,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
                                 }
                             }
                         }
@@ -687,7 +708,7 @@ fun ProductDetailScreen(
                                     val r = addToCart(p.id, selectedSize, customerId,
                                         wunschmotivPath = if (isWunschmotiv) uploadedPath else null, honigId = honigWahl?.id,
                                         hintergrund = if (isWunschmotiv) hgPath else null, hgAb = hgAb.toInt(), rechte = isWunschmotiv && rechteWm,
-                                        herkunft = if (isWunschmotiv && etikett.vorlageStandard) herkunft.trim().ifBlank { "Deutschland" } else null)
+                                        gutscheinFuer = if (isGutschein) gsFuer else "", gutscheinGruss = if (isGutschein) gsGruss else "")
                                     addBusy = false
                                     when (r) {
                                         AddToCartResult.SUCCESS      -> showCart = true
@@ -736,7 +757,8 @@ fun ProductDetailScreen(
                                 lieferhinweisOffen = false
                                 scope.launch {
                                     addBusy = true
-                                    val r = addToCart(p.id, selectedSize, null, trotzdem = true)
+                                    val r = addToCart(p.id, selectedSize, null, trotzdem = true,
+                                        gutscheinFuer = if (isGutschein) gsFuer else "", gutscheinGruss = if (isGutschein) gsGruss else "")
                                     addBusy = false
                                     if (r == AddToCartResult.SUCCESS) showCart = true
                                     else addError = "Produkt konnte nicht hinzugefügt werden."

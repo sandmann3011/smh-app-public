@@ -75,11 +75,6 @@ fun BusinessScreen(onLogout: () -> Unit, userRole: UserRole = UserRole.DEALER) {
         return
     }
 
-    if (activeItem?.url == "native://barverkauf") {
-        BarverkaufScreen(onBack = { activeItem = null })
-        return
-    }
-
     if (activeItem?.url == "native://businesspayments") {
         BusinessPaymentsScreen(onBack = { activeItem = null })
         return

@@ -181,6 +181,8 @@ fun MainScreen(
                 "account"   -> AccountScreen(onLogout = onLogout, userRole = userRole)
             }
             }
+            // Gutschein aus dem QR-Code der Geschenkkarte einlösen (Warenkorb öffnet sich darüber)
+            de.sags_mit_honig.app.ui.screens.GutscheinLinkHost(angemeldet = true)
             // Notice banners as overlay below the TopBar (64 dp = standard M3 TopAppBar height)
             if (notices.isNotEmpty()) {
                 Column(modifier = Modifier.align(Alignment.TopCenter).padding(top = 64.dp).zIndex(10f)) {

@@ -46,6 +46,7 @@ import de.sags_mit_honig.app.utils.BiometricHelper
 import de.sags_mit_honig.app.utils.UserRoleLoader
 import com.google.firebase.messaging.FirebaseMessaging
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
@@ -58,6 +59,13 @@ class MainActivity : FragmentActivity() {
     // Android 13+: POST_NOTIFICATIONS muss zur Laufzeit angefragt werden
     private val notificationPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { /* Ergebnis ignorieren */ }
+
+    // App läuft schon (z. B. QR-Code erneut gescannt): Gutschein-Link auch hier übernehmen
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        de.sags_mit_honig.app.utils.gutscheinCodeAusLink(intent.data?.toString())
+            ?.let { de.sags_mit_honig.app.utils.UserSessionState.pendingGutscheinCode = it }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
@@ -110,6 +118,9 @@ class MainActivity : FragmentActivity() {
         val biometricHelper = BiometricHelper(this)
 
         val activationUri = intent?.data
+        // QR-Code der Geschenkkarte: Gutschein-Code merken, MainScreen löst ihn ein
+        if (savedInstanceState == null) de.sags_mit_honig.app.utils.gutscheinCodeAusLink(activationUri?.toString())
+            ?.let { de.sags_mit_honig.app.utils.UserSessionState.pendingGutscheinCode = it }
         // Rückkehr aus dem Browser nach der Anmeldung mit Apple
         val isSocialRueckkehr = activationUri?.scheme == "smhapp" && activationUri?.host == "auth"
         // Der Code gilt nur einmal: beim Neuaufbau der Activity (Drehen) nicht erneut einlösen
@@ -260,11 +271,18 @@ class MainActivity : FragmentActivity() {
                         }
 
                         LaunchedEffect(Unit) {
+                            // Schon während der Fingerabdruck-Abfrage vorbereiten: Cookie-Speicher (WebView),
+                            // DNS und TLS kosten beim Kaltstart sonst mehrere Sekunden in der ersten Anfrage.
+                            // Ist die Sitzung noch gültig, entfällt die erneute Anmeldung ganz.
+                            val sitzung = lifecycleScope.async(Dispatchers.IO) {
+                                android.webkit.CookieManager.getInstance()
+                                de.sags_mit_honig.app.utils.SessionChecker.checkSession()
+                            }
                             suspend fun doAutoLogin() {
                                 // Bis zu 3 Versuche mit kurzer Pause — Netzwerk beim App-Start
                                 // ist manchmal noch nicht bereit
-                                var ok = false
-                                for (attempt in 1..3) {
+                                var ok = sitzung.await() == de.sags_mit_honig.app.utils.SessionState.VALID
+                                if (!ok) for (attempt in 1..3) {
                                     ok = AutoLogin.login(viewModel.savedEmail, viewModel.savedPassword)
                                     if (ok) break
                                     if (attempt < 3) delay(1500L * attempt)
@@ -354,5 +372,7 @@ private fun GuestMainScreen(
             "shop"    -> ShopScreen(onLogout = {}, onLoginRequired = onLoginRequested)
             "account" -> Box(Modifier.padding(paddingValues)) { anmeldung() }
         }
+        // Gutschein-Link ohne Anmeldung: Hinweis, eingelöst wird nach dem Anmelden
+        de.sags_mit_honig.app.ui.screens.GutscheinLinkHost(angemeldet = false)
     }
 }

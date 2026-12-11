@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Navigation
 import androidx.compose.material.icons.outlined.Search
@@ -47,30 +48,24 @@ private fun statusLabel(s: String) = when (s.lowercase()) {
     else        -> s
 }
 
-private fun orderStatusSummary(order: BusinessOrder): String {
+private fun aktivePositionen(order: BusinessOrder) =
     // wie der Server (bestellstatusAbgleichen): stornierte Positionen zählen nicht mit
-    val aktiv = order.products.filter { it.productstatus.lowercase() != "canceled" }
-    return when {
-        aktiv.isEmpty()                                  -> "Storniert"
-        aktiv.all { it.geliefert }                       -> "Geliefert"
-        aktiv.all { it.bezahlt }                         -> "Bezahlt"
-        aktiv.none { it.bezahlt || it.geliefert }        -> "Neu"
-        else                                             -> "Gemischt"
-    }
+    order.products.filter { it.productstatus.lowercase() != "canceled" }
+
+private fun orderBezahlt(order: BusinessOrder)   = aktivePositionen(order).let { it.isNotEmpty() && it.all { p -> p.bezahlt } }
+private fun orderGeliefert(order: BusinessOrder) = aktivePositionen(order).let { it.isNotEmpty() && it.all { p -> p.geliefert } }
+private fun orderStorniert(order: BusinessOrder) = aktivePositionen(order).isEmpty()
+
+private fun orderStatusSummary(order: BusinessOrder): String {
+    val aktiv = aktivePositionen(order)
+    // nur teilweise bezahlt bzw. geliefert
+    if (aktiv.isNotEmpty() && (aktiv.any { it.bezahlt } && !aktiv.all { it.bezahlt } ||
+                               aktiv.any { it.geliefert } && !aktiv.all { it.geliefert })) return "Teilweise"
+    return zahlungLieferungText(orderBezahlt(order), orderGeliefert(order), orderStorniert(order))
 }
 
-private fun orderShowsProposal(order: BusinessOrder): Boolean {
-    val summary = orderStatusSummary(order)
-    return summary !in setOf("Storniert", "Gemischt", "Geliefert")
-}
-
-private val businessStatusOptions = listOf(
-    "Neu"       to "Neu",
-    "Bezahlt"   to "Bezahlt",
-    "Geliefert" to "Geliefert",
-    "Gemischt"  to "Gemischt",
-)
-private val businessStatusDefault = businessStatusOptions.map { it.first }.toSet()
+private fun orderShowsProposal(order: BusinessOrder): Boolean =
+    !orderStorniert(order) && !orderGeliefert(order) && orderStatusSummary(order) != "Teilweise"
 
 // ── List Screen ──────────────────────────────────────────────────────────────
 
@@ -83,7 +78,8 @@ fun BusinessOrdersScreen(onBack: () -> Unit, initialOrderId: Int = 0) {
     var isLoading        by remember { mutableStateOf(true) }
     var selectedOrder    by remember { mutableStateOf<BusinessOrder?>(null) }
     var query            by remember { mutableStateOf("") }
-    var selectedStatuses by remember { mutableStateOf(businessStatusDefault) }
+    var selectedStatuses by remember { mutableStateOf(zahlungLieferungStandard) }
+    var barverkaufOffen  by remember { mutableStateOf(false) }
 
     fun reload() {
         scope.launch {
@@ -108,13 +104,19 @@ fun BusinessOrdersScreen(onBack: () -> Unit, initialOrderId: Int = 0) {
 
     val filtered = remember(result, query, selectedStatuses) {
         result?.orders?.filter { o ->
-            if (orderStatusSummary(o) !in selectedStatuses) return@filter false
+            if (!zahlungLieferungPasst(orderBezahlt(o), orderGeliefert(o), orderStorniert(o), selectedStatuses)) return@filter false
             if (query.isBlank()) return@filter true
             val q = query.trim().lowercase()
             o.id.toString().contains(q) ||
             o.recipient.lowercase().contains(q) ||
             orderStatusSummary(o).lowercase().contains(q)
         } ?: emptyList()
+    }
+
+    // Barverkauf manuell erfassen (Plus unten rechts), danach Liste neu laden.
+    if (barverkaufOffen) {
+        BarverkaufScreen(onBack = { barverkaufOffen = false; reload() })
+        return
     }
 
     // Detail screen
@@ -136,6 +138,11 @@ fun BusinessOrdersScreen(onBack: () -> Unit, initialOrderId: Int = 0) {
     }
 
     Scaffold(
+        floatingActionButton = {
+            FloatingActionButton(onClick = { barverkaufOffen = true }) {
+                Icon(Icons.Default.Add, "Barverkauf erfassen")
+            }
+        },
         topBar = {
             SmhTopBar(
                 title           = "Bestellungen bei mir",
@@ -143,7 +150,7 @@ fun BusinessOrdersScreen(onBack: () -> Unit, initialOrderId: Int = 0) {
                 onNavigateBack  = onBack,
                 actions = {
                     OrderStatusFilterMenu(
-                        options  = businessStatusOptions,
+                        options  = zahlungLieferungOptionen,
                         selected = selectedStatuses,
                         onToggle = { v ->
                             selectedStatuses = if (v in selectedStatuses)
@@ -217,8 +224,9 @@ fun BusinessOrdersScreen(onBack: () -> Unit, initialOrderId: Int = 0) {
 private fun BusinessOrderListItem(order: BusinessOrder, onClick: () -> Unit) {
     val summary = orderStatusSummary(order)
     val (bgColor, fgColor) = when (summary) {
-        "Geliefert" -> MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer
+        "Bezahlt · Geliefert" -> MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer
         "Bezahlt"   -> MaterialTheme.colorScheme.primaryContainer  to MaterialTheme.colorScheme.onPrimaryContainer
+        "Geliefert · nicht bezahlt" -> MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
         "Neu"       -> MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
         else        -> MaterialTheme.colorScheme.surfaceVariant     to MaterialTheme.colorScheme.onSurfaceVariant
     }
@@ -654,8 +662,12 @@ internal fun DruckdateiKnopf(url: String) {
             laedt = false
             if (pdf != null && pdf.size > 4 && pdf.decodeToString(0, 4) == "%PDF") {
                 val name = url.substringBefore('?').substringAfterLast('/').filter { it.isLetterOrDigit() }
-                val art = if ("/wunschmotiv/" in url) "Wunschmotiv" else "Nassklebeetiketten"
-                share("Druckdatei Etiketten", "Druckdatei $art",
+                val art = when {
+                    "/wunschmotiv/" in url -> "Wunschmotiv"
+                    "/gutschein/" in url   -> "Gutschein"
+                    else                   -> "Nassklebeetiketten"
+                }
+                share(if (art == "Gutschein") "Gutschein drucken" else "Druckdatei Etiketten", "Druckdatei $art",
                     de.sags_mit_honig.shared.media.ShareAttachment("druckdatei-${art.lowercase()}-$name.pdf", "application/pdf", pdf))
             } else fehler = true
         }

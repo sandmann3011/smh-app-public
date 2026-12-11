@@ -232,9 +232,10 @@ object CartRepository {
             JSONObject(b.substring(b.indexOf('{').coerceAtLeast(0))).optBoolean("success", false)
         } catch (e: Exception) { logError(TAG, "setQuantity failed", e); false }
 
-    suspend fun changeDeliveryOption(slug: String, size: String, option: String, forCustomer: Boolean = false): Boolean {
+    /** [bestaetigt]: Abholung trotz Gutschein im Warenkorb (Gutschein wird dann gedruckt statt per E-Mail versendet). */
+    suspend fun changeDeliveryOption(slug: String, size: String, option: String, forCustomer: Boolean = false, bestaetigt: Boolean = false): Boolean {
         val prefix = if (forCustomer) "$BASE/customer/cart" else "$BASE/cart"
-        return callAction("$prefix/changeDeliveryOption/$slug/$size/$option")
+        return callAction("$prefix/changeDeliveryOption/$slug/$size/$option" + if (bestaetigt) "?bestaetigt=1" else "")
     }
 
     suspend fun removeVoucher(code: String, forCustomer: Boolean = false): Boolean {
@@ -242,17 +243,34 @@ object CartRepository {
         return callAction("$prefix/removeVoucherUse/$code")
     }
 
-    /** Löst einen Gutschein für den Warenkorb ein. Gibt (true, null) oder (false, Fehlermeldung) zurück. */
-    suspend fun applyVoucher(code: String): Pair<Boolean, String?> = withContext(Dispatchers.IO) {
+    /** Ergebnis einer Gutschein-Einlösung. [abgelaufenBis] gesetzt: abgelaufen, im Kundenmodus mit Bestätigung möglich. */
+    data class VoucherApplyResult(val ok: Boolean, val error: String? = null,
+                                  val abgelaufenBis: String? = null, val guthaben: Int = 0)
+
+    /**
+     * Löst einen Gutschein ein – im eigenen Warenkorb oder (forCustomer, nur Admin) im Kundenwarenkorb.
+     * Abgelaufene Gutscheine lehnt der Server ab; im Kundenmodus liefert er abgelaufenBis, und nach
+     * ausdrücklicher Bestätigung (abgelaufenBestaetigt) wird der Gutschein trotzdem angerechnet.
+     */
+    suspend fun applyVoucher(code: String, forCustomer: Boolean = false,
+                             abgelaufenBestaetigt: Boolean = false): VoucherApplyResult = withContext(Dispatchers.IO) {
         try {
-            val body = JSONObject().apply { put("voucherCode", code) }.toString()
+            val body = JSONObject().apply {
+                put("voucherCode", code)
+                if (forCustomer) put("forCustomer", true)
+                if (abgelaufenBestaetigt) put("abgelaufenBestaetigt", true)
+            }.toString()
             val raw = SmhApi.postJson("$BASE/smh-app/voucherUse", body).body
             val json = JSONObject(raw)
-            if (json.optBoolean("success", false)) Pair(true, null)
-            else Pair(false, json.optString("error", "Fehler"))
+            when {
+                json.optBoolean("success", false) -> VoucherApplyResult(true)
+                json.optBoolean("abgelaufen", false) -> VoucherApplyResult(false, json.optString("error", "Gutschein ist abgelaufen"),
+                    abgelaufenBis = json.optString("gueltigBis"), guthaben = json.optInt("guthaben"))
+                else -> VoucherApplyResult(false, json.optString("error", "Fehler"))
+            }
         } catch (e: Exception) {
             logError(TAG, "applyVoucher failed", e)
-            Pair(false, e.message)
+            VoucherApplyResult(false, e.message)
         }
     }
 

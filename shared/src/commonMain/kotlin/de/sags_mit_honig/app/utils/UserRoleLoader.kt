@@ -38,6 +38,8 @@ object UserSessionState {
     var pendingSupportTicketId by mutableStateOf<Int?>(null)
     var pendingBusinessOrderId by mutableStateOf<Int?>(null)
     var pendingScreen         by mutableStateOf<String?>(null)
+    /** Gutschein-Code aus dem QR-Code der Geschenkkarte (Link /gutschein/einloesen/{code}), wartet aufs Einlösen. */
+    var pendingGutscheinCode  by mutableStateOf<String?>(null)
     var alleVereine           by mutableStateOf<List<VereinInfo>>(emptyList())
     var isVorstand            by mutableStateOf(false)
     var activeLvbAntragId     by mutableStateOf(0)
@@ -76,6 +78,7 @@ object UserSessionState {
         pendingSupportTicketId = null
         pendingBusinessOrderId = null
         pendingScreen          = null
+        pendingGutscheinCode   = null
         alleVereine            = emptyList()
         isVorstand             = false
         activeLvbAntragId      = 0
@@ -131,4 +134,21 @@ object UserRoleLoader {
         } catch (e: Exception) {
             UserRole.GUEST
         }
+}
+
+
+/**
+ * Gutschein-Code aus einem Link: https://www.sags-mit-honig.de/gutschein/einloesen/{code}
+ * oder smhapp://gutschein/{code}. Liefert null, wenn der Link kein Gutschein-Link ist.
+ */
+fun gutscheinCodeAusLink(url: String?): String? {
+    if (url.isNullOrBlank()) return null
+    val ohneQuery = url.substringBefore('?').substringBefore('#')
+    val code = when {
+        ohneQuery.contains("/gutschein/einloesen/") -> ohneQuery.substringAfter("/gutschein/einloesen/")
+        ohneQuery.startsWith("smhapp://gutschein/") -> ohneQuery.substringAfter("smhapp://gutschein/")
+        else -> return null
+    }.substringBefore('/')
+    val sauber = code.uppercase().filter { it.isLetterOrDigit() || it == '-' }
+    return sauber.ifEmpty { null }
 }

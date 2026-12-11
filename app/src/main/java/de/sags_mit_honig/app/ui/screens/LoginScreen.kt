@@ -306,7 +306,7 @@ fun LoginScreen(
                     IconButton(onClick = { passwordVisible = !passwordVisible }) {
                         Icon(
                             imageVector = if (passwordVisible)
-                                Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
                             contentDescription = null,
                         )
                     }

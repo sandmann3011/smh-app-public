@@ -13,8 +13,8 @@ android {
         applicationId = "de.sags_mit_honig.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 31
-        versionName = "1.0.20"
+        versionCode = 33
+        versionName = "1.0.22"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

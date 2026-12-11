@@ -21,6 +21,11 @@ fun onPushOpened(chatId: Int) = PushRegistration.onNotificationOpened(chatId)
  * aktiviert, die App führt zur Anmeldung. chat: smhapp://chat?chatId=X oder smhapp://chat/X.
  */
 fun onDeepLink(url: String) {
+    // QR-Code der Geschenkkarte (Universal Link oder smhapp://gutschein/…): SmhApp löst ihn ein
+    de.sags_mit_honig.app.utils.gutscheinCodeAusLink(url)?.let {
+        de.sags_mit_honig.app.utils.UserSessionState.pendingGutscheinCode = it
+        return
+    }
     val rest = url.substringAfter("://", "")
     val host = rest.substringBefore('/').substringBefore('?')
     when (host) {

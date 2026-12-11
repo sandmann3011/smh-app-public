@@ -82,6 +82,7 @@ fun AccountScreen(
     if (activeItem?.url == "native://newsletter") { NewsletterNativeScreen(onBack = { activeItem = null }); return }
     if (activeItem?.url == "native://myDevices") { MyDevicesScreen(onBack = { activeItem = null }); return }
     if (activeItem?.url == "native://chatBackup") { ChatBackupScreen(onBack = { activeItem = null }); return }
+    if (activeItem?.url == "native://appBewerten") { AppBewertenScreen(onBack = { activeItem = null }); return }
     if (activeItem?.url == "native://opensource") { OpenSourceScreen(onBack = { activeItem = null }); return }
     if (activeItem?.url == "native://datenschutz")  { InfoPageScreen(title = "Datenschutzerklärung", path = "/smh-app/info/datenschutz", onBack = { activeItem = null }); return }
     if (activeItem?.url == "native://datenzugriff")  { DatenzugriffScreen(onBack = { activeItem = null }); return }
@@ -129,8 +130,11 @@ fun AccountScreen(
         } else {
             // Händlerzugang mit Status: „aktiviert“ für Händler, sonst „beantragen“
             val haendler = userRole == UserRole.DEALER || userRole == UserRole.ADMIN
-            val eintraege = remember(userRole) {
-                NavTabs.account.map {
+            // „App bewerten“ nur, wenn per Portal-Parameter APPBEWERTUNG freigeschaltet
+            var bewertungSichtbar by remember { mutableStateOf(false) }
+            LaunchedEffect(Unit) { bewertungSichtbar = ladeAppBewertung()?.verfuegbar == true }
+            val eintraege = remember(userRole, bewertungSichtbar) {
+                NavTabs.account.filter { it.url != "native://appBewerten" || bewertungSichtbar }.map {
                     if (it.url != "native://haendlerzugang") it
                     else it.copy(status = if (haendler) "aktiviert" else "beantragen", statusErledigt = haendler)
                 }

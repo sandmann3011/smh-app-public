@@ -82,6 +82,21 @@
                     android:host="auth" />
             </intent-filter>
 
+            <!-- Gutschein-QR-Code der Geschenkkarte: App Link (bestätigt über .well-known/assetlinks.json)
+                 und smhapp://gutschein/{code} für die Weiterleitung von der Webseite (intent://) -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="www.sags-mit-honig.de" android:pathPrefix="/gutschein/einloesen/" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="smhapp" android:host="gutschein" />
+            </intent-filter>
+
             <!-- Alle übrigen smhapp://-Ziele aus Push-Nachrichten (patenschaften, businessorders,
                  support, bestellungen, aufgaben, ...) - ohne diesen Filter bleibt das Antippen
                  solcher Benachrichtigungen wirkungslos. Ausgewertet in MainActivity. -->

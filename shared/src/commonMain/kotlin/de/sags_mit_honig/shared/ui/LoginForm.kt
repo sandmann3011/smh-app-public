@@ -155,7 +155,7 @@ fun LoginForm(
             keyboardActions      = KeyboardActions(onDone = { submit() }),
             trailingIcon         = {
                 IconButton(onClick = { passwordVisible = !passwordVisible }) {
-                    Icon(if (passwordVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility, contentDescription = null)
+                    Icon(if (passwordVisible) Icons.Filled.Visibility else Icons.Filled.VisibilityOff, contentDescription = null)
                 }
             },
             modifier             = Modifier.fillMaxWidth(),

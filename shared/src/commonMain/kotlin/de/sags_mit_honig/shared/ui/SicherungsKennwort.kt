@@ -104,7 +104,7 @@ fun SicherungsKennwortDialog(
                     trailingIcon = {
                         Row {
                             IconButton(onClick = { sichtbar = !sichtbar }) {
-                                Icon(if (sichtbar) Icons.Default.VisibilityOff else Icons.Default.Visibility, "Anzeigen")
+                                Icon(if (sichtbar) Icons.Default.Visibility else Icons.Default.VisibilityOff, "Anzeigen")
                             }
                             if (vorschlagen && kennwort.isNotEmpty()) IconButton(onClick = {
                                 clipboard.setText(AnnotatedString(kennwort)); kopiert = true

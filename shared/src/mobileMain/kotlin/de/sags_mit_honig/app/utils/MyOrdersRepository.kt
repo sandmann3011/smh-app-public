@@ -146,6 +146,10 @@ object MyOrdersRepository {
                     productId      = p.optInt("productId"),
                     productstatus  = p.optString("productstatus"),
                     size           = p.optString("size", "3"),
+                    bezahlt        = if (p.has("bezahlt_am")) !p.isNull("bezahlt_am") && p.optString("bezahlt_am").isNotBlank()
+                                     else p.optString("productstatus") in setOf("payed", "delivered"),
+                    geliefert      = if (p.has("geliefert_am")) !p.isNull("geliefert_am") && p.optString("geliefert_am").isNotBlank()
+                                     else p.optString("productstatus") == "delivered",
                 )
             )
         }
